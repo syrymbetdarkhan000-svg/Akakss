@@ -1,0 +1,301 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>Расписание</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  html, body {
+    width: 100%;
+    min-height: 100vh;
+    background: #0d0d0d;
+    display: flex;
+    justify-content: center;
+    align-items: flex-start;
+    padding: 16px 12px;
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  }
+
+  .widget {
+    background: #161616;
+    border-radius: 20px;
+    padding: 16px 14px 14px;
+    width: 100%;
+    max-width: 420px;
+    box-shadow: 0 12px 40px rgba(0,0,0,0.7);
+  }
+
+  .header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 12px;
+  }
+
+  .title {
+    font-size: 17px;
+    font-weight: 700;
+    color: #fff;
+    letter-spacing: -0.3px;
+  }
+
+  .date-label {
+    font-size: 11px;
+    color: #555;
+  }
+
+  .tabs {
+    display: flex;
+    gap: 6px;
+    margin-bottom: 12px;
+  }
+
+  .tab {
+    flex: 1;
+    text-align: center;
+    padding: 5px 0;
+    border-radius: 20px;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    background: #1e1e1e;
+    color: #555;
+    border: 1.5px solid #252525;
+    transition: all 0.15s;
+    user-select: none;
+  }
+
+  .tab.today {
+    border-color: #4fc3f7;
+    color: #4fc3f7;
+  }
+
+  .tab.active {
+    background: #4fc3f7;
+    color: #000;
+    border-color: #4fc3f7;
+  }
+
+  .divider {
+    height: 1px;
+    background: #222;
+    margin-bottom: 10px;
+  }
+
+  .row {
+    display: flex;
+    align-items: center;
+    padding: 6px 8px;
+    border-radius: 10px;
+    margin-bottom: 2px;
+    gap: 8px;
+  }
+
+  .row.active {
+    background: #0d2233;
+  }
+
+  .row.past .num,
+  .row.past .time,
+  .row.past .name {
+    opacity: 0.28;
+  }
+
+  .num {
+    font-size: 11px;
+    color: #444;
+    width: 12px;
+    text-align: center;
+    flex-shrink: 0;
+  }
+
+  .time {
+    font-size: 11px;
+    color: #555;
+    width: 86px;
+    flex-shrink: 0;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: -0.2px;
+  }
+
+  .row.active .time {
+    color: #4fc3f7;
+    font-weight: 700;
+  }
+
+  .name {
+    font-size: 13px;
+    color: #bbb;
+    flex: 1;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .row.active .name {
+    color: #fff;
+    font-weight: 600;
+  }
+
+  .dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: #4fc3f7;
+    flex-shrink: 0;
+  }
+
+  .weekend {
+    text-align: center;
+    color: #333;
+    font-size: 13px;
+    padding: 24px 0;
+  }
+</style>
+</head>
+<body>
+<div class="widget">
+  <div class="header">
+    <span class="title">Расписание</span>
+    <span class="date-label" id="dateLabel"></span>
+  </div>
+  <div class="tabs" id="tabs"></div>
+  <div class="divider"></div>
+  <div id="body"></div>
+</div>
+
+<script>
+const TIMES = [
+  "08:00–08:45",
+  "08:55–09:40",
+  "09:50–10:35",
+  "10:55–11:40",
+  "11:50–12:35",
+  "12:45–13:30",
+  "13:40–14:25",
+];
+
+// минуты от полуночи: старт и конец каждого урока
+const STARTS = [480,535,590,655,710,765,820];
+const ENDS   = [525,580,635,700,755,810,865];
+
+const DAY_SHORT = ["Пн","Вт","Ср","Чт","Пт"];
+const DAY_FULL  = ["Понедельник","Вторник","Среда","Четверг","Пятница","Суббота","Воскресенье"];
+const MONTHS    = ["января","февраля","марта","апреля","мая","июня","июля","августа","сентября","октября","ноября","декабря"];
+
+// 0=Пн 1=Вт 2=Ср 3=Чт 4=Пт
+const SCHEDULE = [
+  ["Сынып сағаты","Химия","Алгебра","География","Орыс тілі мен әдебиеті","Қазақ әдебиеті","Дене шынықтыру"],
+  ["Шетел тілі","Физика","Қазақстан тарихы","Алгебра","Информатика ж/е жас. инт.","Биология","Қазақ тілі"],
+  ["Дүниежүзі тарихы","Орыс тілі мен әдебиеті","Қазақ әдебиеті","Шетел тілі","Алгебра","Химия","Дене шынықтыру"],
+  ["Геометрия","Қазақ тілі","Шетел тілі","Қазақстан тарихы","Физика","География","Жеке кау./Заң мен Тәртіп"],
+  ["Орыс тілі мен әдебиеті","Дене шынықтыру","Геометрия","Биология","Көркем еңбек","Қазақ әдебиеті",""],
+];
+
+function jsDay() {
+  // JS: 0=вс,1=пн..6=сб → 0=пн..6=вс
+  const d = new Date().getDay();
+  return d === 0 ? 6 : d - 1;
+}
+
+function todayMin() {
+  const n = new Date();
+  return n.getHours() * 60 + n.getMinutes();
+}
+
+function activeLesson(dayIdx) {
+  if (dayIdx !== jsDay()) return -1;
+  const m = todayMin();
+  for (let i = 0; i < 7; i++) {
+    if (m >= STARTS[i] && m <= ENDS[i]) return i;
+  }
+  return -1;
+}
+
+function isPast(dayIdx, lessonIdx) {
+  const today = jsDay();
+  if (dayIdx < today) return true;
+  if (dayIdx > today) return false;
+  return todayMin() > ENDS[lessonIdx];
+}
+
+let sel = Math.min(jsDay(), 4);
+
+function renderDate() {
+  const n = new Date();
+  document.getElementById("dateLabel").textContent =
+    `${DAY_FULL[jsDay()]}, ${n.getDate()} ${MONTHS[n.getMonth()]}`;
+}
+
+function renderTabs() {
+  const today = jsDay();
+  const c = document.getElementById("tabs");
+  c.innerHTML = "";
+  for (let i = 0; i < 5; i++) {
+    const t = document.createElement("div");
+    t.className = "tab" +
+      (i === today && i !== sel ? " today" : "") +
+      (i === sel ? " active" : "");
+    t.textContent = DAY_SHORT[i];
+    t.onclick = () => { sel = i; renderTabs(); renderBody(); };
+    c.appendChild(t);
+  }
+}
+
+function renderBody() {
+  const c = document.getElementById("body");
+  c.innerHTML = "";
+
+  if (sel > 4) {
+    c.innerHTML = `<div class="weekend">Выходной 🥔</div>`;
+    return;
+  }
+
+  const lessons = SCHEDULE[sel];
+  const active = activeLesson(sel);
+
+  for (let i = 0; i < 7; i++) {
+    const name = lessons[i] || "";
+    if (!name) continue;
+
+    const isActive = i === active;
+    const past = !isActive && isPast(sel, i);
+
+    const row = document.createElement("div");
+    row.className = "row" + (isActive ? " active" : "") + (past ? " past" : "");
+
+    const num = document.createElement("div");
+    num.className = "num";
+    num.textContent = i + 1;
+
+    const time = document.createElement("div");
+    time.className = "time";
+    time.textContent = TIMES[i];
+
+    const nm = document.createElement("div");
+    nm.className = "name";
+    nm.textContent = name;
+
+    row.appendChild(num);
+    row.appendChild(time);
+    row.appendChild(nm);
+
+    if (isActive) {
+      const dot = document.createElement("div");
+      dot.className = "dot";
+      row.appendChild(dot);
+    }
+
+    c.appendChild(row);
+  }
+}
+
+renderDate();
+renderTabs();
+renderBody();
+setInterval(() => { renderDate(); renderTabs(); renderBody(); }, 30000);
+</script>
+</body>
+</html>
